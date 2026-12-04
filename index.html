@@ -1000,7 +1000,7 @@
       const wantCamera = el.useCameraToggle.checked;
       try {
         state.mediaStream = await navigator.mediaDevices.getUserMedia({
-          audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+          audio: { echoCancellation: true, autoGainControl: true },
           video: wantCamera ? { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } } : false
         });
       } catch (err) {
@@ -1097,6 +1097,7 @@
       state.recognition.maxAlternatives = 1;
       state.finalTranscript = '';
       state.interimTranscript = '';
+      state.recognitionFatal = false;
 
       state.recognition.onresult = (event) => {
         let interim = '';
@@ -1111,9 +1112,26 @@
         updateLiveHighlight(combined);
       };
 
+      state.recognition.onstart = () => {
+        el.speechSupportStatus.textContent = '🎤 듣는 중이에요';
+        el.speechSupportStatus.className = 'text-[11px] font-bold text-emerald-700';
+      };
+      state.recognition.onerror = (e) => {
+        const msgs = {
+          'not-allowed': '마이크 권한이 막혀 있어요. 주소창 자물쇠에서 마이크를 허용해 주세요.',
+          'service-not-allowed': '이 브라우저는 음성 인식 서비스를 쓸 수 없어요. 크롬으로 열어 보세요.',
+          'network': '음성 인식 서버에 연결하지 못했어요. 인터넷 연결을 확인하거나 크롬을 써 보세요.',
+          'audio-capture': '마이크를 찾지 못했어요. 다른 프로그램이 마이크를 쓰고 있는지 확인해 주세요.',
+          'language-not-supported': '한국어 음성 인식을 지원하지 않아요.'
+        };
+        if (e.error === 'no-speech' || e.error === 'aborted') return;
+        el.speechSupportStatus.textContent = msgs[e.error] || ('음성 인식 오류: ' + e.error);
+        el.speechSupportStatus.className = 'text-[11px] font-bold text-rose-600';
+        if (e.error === 'not-allowed' || e.error === 'service-not-allowed') state.recognitionFatal = true;
+      };
       state.recognition.onend = () => {
-        if (state.isRecording) {
-          try { state.recognition.start(); } catch (e) {}
+        if (state.isRecording && !state.recognitionFatal) {
+          setTimeout(() => { if (state.isRecording) { try { state.recognition.start(); } catch (e) {} } }, 300);
         }
       };
 
