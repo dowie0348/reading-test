@@ -99,7 +99,7 @@
       <div class="flex flex-wrap items-center gap-2">
         <div class="flex items-center bg-emerald-50 border border-emerald-200 rounded-xl px-2.5 py-1.5">
           <span class="text-xs font-bold text-emerald-800 mr-1.5">학생</span>
-          <input id="studentNameInput" type="text" value="김하늘" placeholder="이름 입력"
+          <input id="studentNameInput" type="text" value="" placeholder="이름 입력"
             class="bg-transparent text-sm font-bold text-emerald-950 w-20 sm:w-24 focus:outline-none" />
         </div>
         <button id="openEditTextBtn" type="button"
@@ -786,7 +786,7 @@
       el.waveformSummary.textContent = '초록: 목소리 · 회색: 끊어 읽기';
     }
 
-    function evaluateReading(spokenText, durationSec, isDemo = false, videoAnalysis = null, videoUrl = null) {
+    function evaluateReading(spokenText, durationSec, isDemo = false, videoAnalysis = null, videoUrl = null, audioOnly = false) {
       const targetTokens = state.wordTokens.filter(t => t.norm.length > 0);
       const spokenWords = spokenText.trim().split(/\s+/).map(w => ({
         raw: w,
@@ -799,7 +799,7 @@
       let matchedCount = 0;
       let spIdx = 0;
 
-      targetTokens.forEach((tok) => {
+      (audioOnly ? [] : targetTokens).forEach((tok) => {
         let found = false;
         for (let j = spIdx; j < Math.min(spIdx + 8, spokenWords.length); j++) {
           const sim = similarity(tok.norm, spokenWords[j].norm);
@@ -879,17 +879,19 @@
         volumeFeedback = '잘 들렸지만, 끝까지 또렷한 목소리로 읽으면 더 좋아요.';
       }
 
-      const totalScore = Math.round(
-        accuracyScore * 0.45 +
-        speedScore * 0.20 +
-        pauseScore * 0.20 +
-        volumeScore * 0.15
-      );
+      const totalScore = audioOnly
+        ? Math.round(speedScore * 0.35 + pauseScore * 0.40 + volumeScore * 0.25)
+        : Math.round(
+            accuracyScore * 0.45 +
+            speedScore * 0.20 +
+            pauseScore * 0.20 +
+            volumeScore * 0.15
+          );
 
       // UI 반영
       el.totalScoreDisplay.textContent = totalScore;
-      el.accuracyScoreText.textContent = `${accuracyScore}점 (${matchedCount}/${targetTokens.length}어절)`;
-      el.accuracyBar.style.width = `${accuracyScore}%`;
+      el.accuracyScoreText.textContent = audioOnly ? '채점 안 함 (음성 인식 안 됨)' : `${accuracyScore}점 (${matchedCount}/${targetTokens.length}어절)`;
+      el.accuracyBar.style.width = audioOnly ? '0%' : `${accuracyScore}%`;
       el.speedScoreText.textContent = `${speedScore}점`;
       el.speedBar.style.width = `${speedScore}%`;
       el.pauseScoreText.textContent = `${pauseScore}점`;
@@ -915,7 +917,13 @@
       }
 
       const feedbacks = [];
-      if (missedWords.length > 0) {
+      if (audioOnly) {
+        feedbacks.push({
+          type: 'warn',
+          title: '낱말 정확도는 채점하지 못했어요',
+          body: '음성 인식이 되지 않아 녹음된 소리의 크기·빠르기·쉬는 곳만 분석했어요. 낱말 정확도는 선생님과 함께 확인해 주세요.'
+        });
+      } else if (missedWords.length > 0) {
         const sampleMissed = missedWords.slice(0, 5).map(w => `<b>'${w}'</b>`).join(', ');
         const extra = missedWords.length > 5 ? ` 외 ${missedWords.length - 5}개` : '';
         feedbacks.push({
@@ -1221,7 +1229,12 @@
       }
 
       if (!combined) {
-        showToast('인식된 목소리가 없어요. 마이크 가까이에서 다시 읽어 볼까요?');
+        if (videoAnalysis && videoAnalysis.avgVolume >= 5 && videoAnalysis.duration >= 3) {
+          showToast('음성 인식은 안 됐지만, 녹음된 소리로 점수를 냈어요.');
+          evaluateReading('', durationSec, false, videoAnalysis, videoUrl, true);
+        } else {
+          showToast('녹음된 목소리가 거의 없어요. 마이크 가까이에서 다시 읽어 볼까요?');
+        }
         return;
       }
 
