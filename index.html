@@ -670,10 +670,10 @@
       let lastMatchedIdx = -1;
 
       spokenNormWords.forEach(sw => {
-        for (let i = searchFrom; i < Math.min(searchFrom + 6, state.wordTokens.length); i++) {
+        for (let i = searchFrom; i < Math.min(searchFrom + 8, state.wordTokens.length); i++) {
           const target = state.wordTokens[i].norm;
           if (!target) continue;
-          if (target === sw || similarity(target, sw) >= 0.65) {
+          if (target === sw || similarity(target, sw) >= 0.5) {
             tokenStates[i] = 'matched';
             lastMatchedIdx = i;
             searchFrom = i + 1;
@@ -732,7 +732,7 @@
 
         rmsList.forEach(v => {
           if (v > silenceThreshold) {
-            if (hadVoice && silenceFrames >= 7) {
+            if (hadVoice && silenceFrames >= 4) {
               pauseEvents++;
             }
             hadVoice = true;
@@ -801,9 +801,9 @@
 
       targetTokens.forEach((tok) => {
         let found = false;
-        for (let j = spIdx; j < Math.min(spIdx + 5, spokenWords.length); j++) {
+        for (let j = spIdx; j < Math.min(spIdx + 8, spokenWords.length); j++) {
           const sim = similarity(tok.norm, spokenWords[j].norm);
-          if (sim >= 0.65) {
+          if (sim >= 0.5) {
             found = true;
             spIdx = j + 1;
             break;
@@ -849,10 +849,10 @@
       let pauseFeedback = '쐐기표(∨)와 겹쐐기표(∨∨)에서 끊어 읽기를 잘 지켰어요!';
       if (expectedPauses > 0) {
         const ratio = actualPauses / expectedPauses;
-        if (ratio >= 0.55 && ratio <= 1.45) {
+        if (ratio >= 0.35 && ratio <= 1.8) {
           pauseScore = Math.min(100, Math.round(80 + (1 - Math.abs(1 - ratio)) * 20));
-        } else if (ratio < 0.55) {
-          pauseScore = Math.max(55, Math.round(ratio * 115));
+        } else if (ratio < 0.35) {
+          pauseScore = Math.max(55, Math.round(ratio * 160));
           pauseFeedback = `쉼 없이 이어서 읽은 곳이 많아요. 파란색 ∨에서는 잠깐, 빨간색 ∨∨에서는 한 박자 꼭 쉬어 주세요.`;
         } else {
           pauseScore = 76;
@@ -1000,7 +1000,7 @@
       const wantCamera = el.useCameraToggle.checked;
       try {
         state.mediaStream = await navigator.mediaDevices.getUserMedia({
-          audio: true,
+          audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
           video: wantCamera ? { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } } : false
         });
       } catch (err) {
@@ -1082,7 +1082,7 @@
           state.volumeSamples.push(pct);
           state.lastLoudTime = Date.now();
           state.inSilence = false;
-        } else if (!state.inSilence && Date.now() - state.lastLoudTime > 350 && state.volumeSamples.length > 5) {
+        } else if (!state.inSilence && Date.now() - state.lastLoudTime > 200 && state.volumeSamples.length > 5) {
           state.pauseCount++;
           state.inSilence = true;
         }
@@ -1094,6 +1094,7 @@
       state.recognition.lang = 'ko-KR';
       state.recognition.continuous = true;
       state.recognition.interimResults = true;
+      state.recognition.maxAlternatives = 1;
       state.finalTranscript = '';
       state.interimTranscript = '';
 
