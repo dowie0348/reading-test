@@ -1,0 +1,1578 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3학년 자연스럽게 읽기 연습 - 역할극 (웨일북 카메라·마이크)</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap');
+    body {
+      font-family: 'Noto Sans KR', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f6faf4;
+      color: #1e293b;
+    }
+    .wedge-single {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: #2563eb;
+      font-weight: 800;
+      margin: 0 3px;
+      padding: 0 4px;
+      border-radius: 6px;
+      background: #dbeafe;
+      font-size: 0.8em;
+      vertical-align: middle;
+      user-select: none;
+    }
+    .wedge-double {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: #dc2626;
+      font-weight: 800;
+      margin: 0 4px;
+      padding: 0 5px;
+      border-radius: 6px;
+      background: #fee2e2;
+      font-size: 0.8em;
+      vertical-align: middle;
+      user-select: none;
+    }
+    .word-token {
+      display: inline-block;
+      padding: 2px 4px;
+      border-radius: 6px;
+      transition: background-color 0.2s, color 0.2s, transform 0.15s;
+    }
+    .word-current {
+      background-color: #fef08a;
+      color: #854d0e;
+      font-weight: 700;
+      box-shadow: 0 0 0 2px #facc15;
+    }
+    .word-matched {
+      color: #15803d;
+      background-color: #dcfce7;
+    }
+    .word-missed {
+      color: #b91c1c;
+      background-color: #fee2e2;
+      text-decoration: underline wavy #ef4444;
+    }
+    .prompter-scroll {
+      scroll-behavior: smooth;
+    }
+    .mirror-video {
+      transform: scaleX(-1);
+    }
+    @keyframes pulse-ring {
+      0% { transform: scale(0.95); opacity: 0.7; }
+      70% { transform: scale(1.15); opacity: 0; }
+      100% { transform: scale(0.95); opacity: 0; }
+    }
+    .recording-pulse {
+      animation: pulse-ring 1.5s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <!-- 상단 헤더 -->
+  <header class="bg-white border-b border-emerald-100 sticky top-0 z-30 shadow-sm">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <div class="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center text-xl shadow-sm">
+          🔮
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-extrabold text-emerald-950 leading-tight">
+            자연스럽게 소리 내어 읽기
+          </h1>
+          <p class="text-xs text-emerald-700 font-medium">
+            3학년 국어 · 「신기한 구슬」 역할극 (웨일북 카메라·마이크 연습)
+          </p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="flex items-center bg-emerald-50 border border-emerald-200 rounded-xl px-2.5 py-1.5">
+          <span class="text-xs font-bold text-emerald-800 mr-1.5">학생</span>
+          <input id="studentNameInput" type="text" value="" placeholder="이름 입력"
+            class="bg-transparent text-sm font-bold text-emerald-950 w-20 sm:w-24 focus:outline-none" />
+        </div>
+        <div class="flex items-center bg-indigo-50 border border-indigo-200 rounded-xl px-2.5 py-1.5">
+          <span class="text-xs font-bold text-indigo-800 mr-1.5">내 역할</span>
+          <select id="roleSelect" class="bg-transparent text-sm font-bold text-indigo-950 focus:outline-none">
+            <option value="">전체(모든 역할)</option>
+          </select>
+        </div>
+        <a href="../"
+          class="px-3 py-1.5 text-xs sm:text-sm font-bold rounded-xl bg-emerald-100 hover:bg-emerald-200 text-emerald-900 transition">
+          🌳 나무 읽기
+        </a>
+        <button id="openEditTextBtn" type="button"
+          class="px-3 py-1.5 text-xs sm:text-sm font-bold rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition">
+          ✏️ 글 바꾸기
+        </button>
+        <button id="toggleHistoryBtn" type="button"
+          class="px-3 py-1.5 text-xs sm:text-sm font-bold rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 transition">
+          📊 기록·영상 보기 (<span id="historyCountBadge">0</span>)
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 메인 컨테이너 -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 py-5 grid grid-cols-1 lg:grid-cols-12 gap-5">
+    <!-- 왼쪽/상단: 프롬프트 & 카메라 녹화 컨트롤 영역 -->
+    <section class="lg:col-span-7 flex flex-col gap-4">
+      <!-- 문단 선택 & 프롬프트 설정 바 -->
+      <div class="bg-white rounded-2xl border border-emerald-100 p-3.5 shadow-sm flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-1.5" id="paragraphTabs">
+          <!-- JS로 렌더링 -->
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <label class="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 cursor-pointer bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-200">
+            <input id="toggleWedges" type="checkbox" checked class="accent-blue-600 w-4 h-4" />
+            <span>쐐기표(∨·∨∨)</span>
+          </label>
+          <div class="flex items-center gap-1 bg-slate-50 px-2 py-1 rounded-lg border border-slate-200">
+            <button id="fontSmallerBtn" type="button" class="px-1.5 text-xs font-bold text-slate-600 hover:text-slate-900">가-</button>
+            <span class="text-xs text-slate-400">|</span>
+            <button id="fontLargerBtn" type="button" class="px-1.5 text-sm font-bold text-slate-600 hover:text-slate-900">가+</button>
+          </div>
+          <button id="ttsPreviewBtn" type="button"
+            class="px-3 py-1.5 text-xs font-bold rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 transition">
+            🔊 모범 읽기
+          </button>
+        </div>
+      </div>
+
+      <!-- 프롬프트 화면 (교과서 글 표시) -->
+      <div class="bg-white rounded-3xl border-2 border-emerald-200 shadow-sm flex flex-col overflow-hidden">
+        <div class="bg-emerald-50/80 px-5 py-3 border-b border-emerald-100 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-3">
+            <span id="currentSectionBadge" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-xs font-extrabold">
+              전체 읽기
+            </span>
+            <span class="text-sm font-bold text-emerald-950" id="textTitleDisplay">나무</span>
+            <span class="text-xs text-emerald-700 hidden sm:inline" id="textAuthorDisplay">글: 재미난책보</span>
+          </div>
+          <div class="flex items-center gap-3 text-xs font-bold">
+            <span class="flex items-center gap-1 text-blue-700">
+              <span class="wedge-single">∨</span> 잠깐 쉬기
+            </span>
+            <span class="flex items-center gap-1 text-red-700">
+              <span class="wedge-double">∨∨</span> 문장 끝 쉬기
+            </span>
+          </div>
+        </div>
+
+        <!-- 본문 프롬프트 -->
+        <div id="prompterBody" class="prompter-scroll p-5 sm:p-7 min-h-[260px] max-h-[400px] overflow-y-auto leading-loose tracking-wide text-slate-800 space-y-5" style="font-size: 1.3rem;">
+          <!-- JS로 렌더링 -->
+        </div>
+
+        <!-- 낱말 뜻 도움말 바 -->
+        <div class="bg-amber-50/70 border-t border-amber-100 px-5 py-2.5 flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-amber-950">
+          <span class="font-extrabold text-amber-800">💡 낱말 뜻:</span>
+          <span><b>대들보</b>: 기둥과 기둥 사이에 가로놓은 나무</span>
+          <span><b>서까래</b>: 지붕의 비스듬한 면의 뼈대를 이루는 나무</span>
+        </div>
+      </div>
+
+      <!-- 카메라 & 마이크 녹화 컨트롤 패널 -->
+      <div class="bg-white rounded-2xl border border-emerald-100 p-4 shadow-sm flex flex-col gap-3">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-2.5">
+            <div class="relative">
+              <div id="micPulseRing" class="hidden absolute inset-0 rounded-full bg-rose-400 recording-pulse"></div>
+              <button id="recordBtn" type="button"
+                class="relative z-10 flex items-center gap-2 px-5 py-3 rounded-2xl font-extrabold text-white bg-emerald-600 hover:bg-emerald-700 shadow-md transition active:scale-95">
+                <span id="recordBtnIcon">🎥</span>
+                <span id="recordBtnText">카메라·마이크로 읽기 시작</span>
+              </button>
+            </div>
+            <label class="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 cursor-pointer bg-slate-50 px-3 py-2.5 rounded-xl border border-slate-200">
+              <input id="useCameraToggle" type="checkbox" checked class="accent-emerald-600 w-4 h-4" />
+              <span>카메라 찍기</span>
+            </label>
+            <button id="demoBtn" type="button"
+              class="px-3.5 py-2.5 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 transition"
+              title="카메라·마이크 없이도 채점 화면을 체험해 볼 수 있어요">
+              ✨ 체험하기
+            </button>
+          </div>
+
+          <div class="flex items-center gap-4">
+            <div class="text-right">
+              <div class="text-[11px] font-bold text-slate-400">녹화 시간</div>
+              <div id="timerDisplay" class="text-base font-extrabold text-slate-800 tabular-nums">00:00</div>
+            </div>
+            <div class="w-28 sm:w-32">
+              <div class="flex justify-between text-[11px] font-bold text-slate-500 mb-1">
+                <span>마이크 소리</span>
+                <span id="volumeLabel">대기</span>
+              </div>
+              <div class="h-3 bg-slate-100 rounded-full overflow-hidden border border-slate-200">
+                <div id="volumeBar" class="h-full bg-emerald-500 transition-all duration-75" style="width: 0%;"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 실시간 음성 인식 미리보기 -->
+        <div class="bg-slate-50 rounded-xl border border-slate-200 px-4 py-2.5">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-xs font-extrabold text-slate-500">🎧 내가 읽은 소리 (실시간 인식)</span>
+            <span id="speechSupportStatus" class="text-[11px] font-bold text-emerald-700">웨일북 카메라·마이크 준비됨</span>
+          </div>
+          <p id="liveTranscript" class="text-sm text-slate-700 min-h-[1.5rem] leading-relaxed">
+            ‘카메라·마이크로 읽기 시작’을 누르면 내 모습을 찍으면서 읽은 소리를 바로 분석해요.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 오른쪽: 카메라/영상 보기 + 점수 & 고칠 점 피드백 패널 -->
+    <aside class="lg:col-span-5 flex flex-col gap-4">
+      <!-- 카메라 미리보기 & 녹화된 영상 다시 보기 카드 -->
+      <div class="bg-white rounded-3xl border border-emerald-100 p-4 shadow-sm">
+        <div class="flex items-center justify-between mb-2.5">
+          <h2 class="text-sm font-extrabold text-slate-800 flex items-center gap-1.5">
+            <span>📹</span> <span id="videoBoxTitle">내 읽기 모습 (카메라)</span>
+          </h2>
+          <div class="flex items-center gap-2">
+            <span id="recBadge" class="hidden px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[11px] font-extrabold animate-pulse">● REC</span>
+            <a id="downloadVideoBtn" href="#" download="읽기연습_영상.webm"
+              class="hidden px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-[11px] font-extrabold border border-emerald-200 transition">
+              📥 영상 저장
+            </a>
+          </div>
+        </div>
+
+        <div class="relative bg-slate-900 rounded-2xl overflow-hidden aspect-video flex items-center justify-center">
+          <!-- 실시간 카메라 미리보기 -->
+          <video id="cameraPreview" autoplay muted playsinline class="hidden w-full h-full object-cover mirror-video"></video>
+          <!-- 녹화 완료된 영상 재생기 -->
+          <video id="recordedVideoPlayer" controls playsinline class="hidden w-full h-full object-cover"></video>
+          <!-- 대기 안내 화면 -->
+          <div id="videoPlaceholder" class="text-center px-4 py-6 text-slate-300">
+            <div class="text-3xl mb-1.5">📷</div>
+            <p class="text-xs font-bold leading-relaxed">
+              읽기를 시작하면 웨일북 카메라로<br />책 읽는 모습이 영상으로 기록돼요.
+            </p>
+          </div>
+        </div>
+
+        <!-- 영상 소리 파형 분석 바 -->
+        <div id="waveformBox" class="hidden mt-3 pt-2.5 border-t border-slate-100">
+          <div class="flex items-center justify-between text-[11px] font-bold text-slate-500 mb-1.5">
+            <span>🔊 녹화된 영상 속 소리 파형 분석</span>
+            <span id="waveformSummary" class="text-emerald-700">분석 완료</span>
+          </div>
+          <canvas id="waveformCanvas" width="420" height="48" class="w-full h-12 rounded-xl bg-slate-50 border border-slate-200"></canvas>
+        </div>
+      </div>
+
+      <!-- 점수 카드 -->
+      <div class="bg-white rounded-3xl border border-emerald-100 p-5 shadow-sm">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-base font-extrabold text-slate-800">🌟 이번 읽기 점수</h2>
+          <span id="gradeBadge" class="px-2.5 py-1 rounded-full text-xs font-extrabold bg-slate-100 text-slate-500">
+            연습 전
+          </span>
+        </div>
+
+        <div class="flex items-center gap-4 mb-4">
+          <div class="w-20 h-20 rounded-full bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex flex-col items-center justify-center shadow-inner shrink-0">
+            <span id="totalScoreDisplay" class="text-2xl font-extrabold leading-none">--</span>
+            <span class="text-[10px] font-bold opacity-90 mt-1">/ 100점</span>
+          </div>
+          <div class="text-xs sm:text-sm text-slate-600 leading-snug" id="scoreSummaryMsg">
+            아직 읽기 기록이 없어요.<br />
+            카메라와 마이크를 켜고 한 문단부터 읽어 볼까요?
+          </div>
+        </div>
+
+        <!-- 4가지 세부 지표 -->
+        <div class="space-y-2.5">
+          <div>
+            <div class="flex justify-between text-xs font-bold mb-1">
+              <span class="text-slate-700">1. 정확하게 읽기</span>
+              <span id="accuracyScoreText" class="text-emerald-700">-</span>
+            </div>
+            <div class="h-2 bg-slate-100 rounded-full overflow-hidden">
+              <div id="accuracyBar" class="h-full bg-emerald-500 rounded-full transition-all duration-500" style="width: 0%;"></div>
+            </div>
+          </div>
+
+          <div>
+            <div class="flex justify-between text-xs font-bold mb-1">
+              <span class="text-slate-700">2. 알맞은 빠르기</span>
+              <span id="speedScoreText" class="text-blue-700">-</span>
+            </div>
+            <div class="h-2 bg-slate-100 rounded-full overflow-hidden">
+              <div id="speedBar" class="h-full bg-blue-500 rounded-full transition-all duration-500" style="width: 0%;"></div>
+            </div>
+          </div>
+
+          <div>
+            <div class="flex justify-between text-xs font-bold mb-1">
+              <span class="text-slate-700">3. 쐐기표(∨·∨∨) 끊어 읽기</span>
+              <span id="pauseScoreText" class="text-amber-700">-</span>
+            </div>
+            <div class="h-2 bg-slate-100 rounded-full overflow-hidden">
+              <div id="pauseBar" class="h-full bg-amber-500 rounded-full transition-all duration-500" style="width: 0%;"></div>
+            </div>
+          </div>
+
+          <div>
+            <div class="flex justify-between text-xs font-bold mb-1">
+              <span class="text-slate-700">4. 영상 속 목소리 크기</span>
+              <span id="volumeScoreText" class="text-purple-700">-</span>
+            </div>
+            <div class="h-2 bg-slate-100 rounded-full overflow-hidden">
+              <div id="volumeScoreBar" class="h-full bg-purple-500 rounded-full transition-all duration-500" style="width: 0%;"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 고칠 점 & 칭찬할 점 카드 -->
+      <div class="bg-white rounded-3xl border border-amber-200 p-4 shadow-sm flex-1 flex flex-col">
+        <h2 class="text-sm font-extrabold text-amber-950 mb-2.5 flex items-center gap-1.5">
+          <span>📝</span> 고칠 점과 연습 팁
+        </h2>
+        <div id="feedbackList" class="space-y-2 text-sm text-slate-700 flex-1">
+          <div class="p-3 rounded-xl bg-amber-50 border border-amber-100 text-amber-900 text-xs leading-relaxed">
+            <b>선생님 팁:</b> 파란색 <span class="wedge-single">∨</span>에서는 잠깐 숨을 쉬고, 빨간색 <span class="wedge-double">∨∨</span>에서는 문장이 끝났으므로 한 박자 쉬어 읽으면 아주 자연스러워요!
+          </div>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- 기록 및 영상 보기 모달 -->
+  <div id="historyModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-2xl w-full max-h-[85vh] flex flex-col shadow-xl overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+        <div>
+          <h3 class="text-lg font-extrabold text-slate-900">📊 우리 반 읽기 점수 & 영상 기록</h3>
+          <p class="text-xs text-slate-500">점수는 자동 저장되며, 이번 시간에 찍은 영상은 바로 다시 보거나 저장할 수 있어요.</p>
+        </div>
+        <button id="closeHistoryBtn" type="button" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 font-bold text-slate-600">✕</button>
+      </div>
+      <div class="p-5 overflow-y-auto flex-1">
+        <div id="historyTableContainer" class="space-y-2.5">
+          <!-- JS 렌더링 -->
+        </div>
+      </div>
+      <div class="px-6 py-3.5 bg-slate-50 border-t border-slate-100 flex flex-wrap justify-between gap-2">
+        <button id="clearHistoryBtn" type="button" class="px-3.5 py-2 text-xs font-bold rounded-xl text-red-600 hover:bg-red-50">
+          전체 기록 지우기
+        </button>
+        <button id="exportCsvBtn" type="button" class="px-4 py-2 text-xs font-bold rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white">
+          📥 CSV 점수표 저장
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 글 직접 편집 모달 -->
+  <div id="editTextModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-xl w-full shadow-xl overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+        <h3 class="text-lg font-extrabold text-slate-900">✏️ 연습할 글 바꾸기</h3>
+        <button id="closeEditModalBtn" type="button" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 font-bold text-slate-600">✕</button>
+      </div>
+      <div class="p-6 space-y-4">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">글 제목</label>
+          <input id="customTitleInput" type="text" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">
+            본문 입력 (잠깐 쉬기는 <code class="bg-blue-50 text-blue-700 px-1 rounded">/</code>, 문장 끝 쉬기는 <code class="bg-red-50 text-red-700 px-1 rounded">//</code>, 문단은 빈 줄로 구분)
+          </label>
+          <textarea id="customBodyInput" rows="7" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm leading-relaxed"></textarea>
+        </div>
+        <div class="flex justify-between pt-2">
+          <button id="loadRoleplayBtn" type="button" class="px-4 py-2 text-sm font-bold rounded-xl bg-indigo-100 hover:bg-indigo-200 text-indigo-800">
+            🎭 「신기한 구슬」 역할극 불러오기
+          </button>
+          <button id="resetDefaultTextBtn" type="button" class="px-3.5 py-2 text-xs font-bold rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700">
+            교과서 「나무」로 되돌리기
+          </button>
+          <button id="saveCustomTextBtn" type="button" class="px-5 py-2 text-sm font-bold rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white">
+            적용하기
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 토스트 알림 -->
+  <div id="toastMsg" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white text-sm font-bold px-5 py-2.5 rounded-full shadow-lg">
+  </div>
+
+  <script>
+    // 1. 교과서 「나무」 원문 데이터 (사진 속 쐐기표 ∨, 겹쐐기표 ∨∨ 반영)
+    const DEFAULT_TEXT = {
+      title: '나무',
+      author: '글: 재미난책보 · 그림: 홍성화',
+      paragraphs: [
+        {
+          id: 1,
+          label: '1문단',
+          raw: '우리 생활 주변에는/ 나무로 만든 물건이/ 많이 있습니다.// 가구나/ 살림 도구,/ 장난감 같은 것입니다.// 종이도/ 나무로 만듭니다.// 나무로/ 악기도 만들 수 있습니다.//'
+        },
+        {
+          id: 2,
+          label: '2문단',
+          raw: '나무로/ 집도 만듭니다.// 지금은/ 철근과 콘크리트로/ 집을 짓지만/ 예전에는/ 나무 없이는/ 집을 지을 수 없었습니다.// 커다란 통나무로는/ 기둥,/ 대들보,/ 서까래를 만들고,/ 나무를 다듬어서/ 문,/ 창,/ 마룻바닥을 만듭니다.//'
+        },
+        {
+          id: 3,
+          label: '3문단',
+          raw: '어떤 나무는/ 껍질이나 잎을 사용합니다.// 육계나무,/ 헛개나무,/ 가시오갈피는/ 껍질을 말려서 쓰고,/ 차나무,/ 감나무,/ 뽕나무는/ 잎을 말려서/ 차로 끓여 마십니다.// 나무로 약도 만들어 먹는데/ 버드나무 껍질로는/ 열을 내리고/ 통증을 달래 주는 약을/ 만들고,/ 은행나무잎으로는/ 피를 잘 돌게 하는 약을/ 만듭니다.//'
+        },
+        {
+          id: 4,
+          label: '4문단',
+          raw: '나무는/ 열매를 맺는데,/ 특히 사람이 먹는 열매를/ 과일이라고 합니다.// 과일은/ 그냥 먹기도 하지만/ 잼을 만들어 먹기도 하고/ 즙을 내서 마시기도 합니다.//'
+        },
+        {
+          id: 5,
+          label: '5문단',
+          raw: '가시가 있는 찔레나무나 탱자나무는/ 옛날부터/ 돌담을 대신하는 울타리로 썼습니다.// 지금도/ 나무를 심어/ 울타리로 삼는 곳을/ 많이 볼 수 있습니다.// 공해에 강하고/ 잎에 잔털이 있어/ 먼지를 잡아 주는 은행나무나 플라타너스는/ 길가에 가로수로 심습니다.//'
+        },
+        {
+          id: 6,
+          label: '6문단',
+          raw: '나무는/ 다른 나무와 풀,/ 온갖 동물과 어우러져/ 숲을 이룹니다.// 숲에는/ 수많은 동물과 식물이/ 나무의 도움을 받으며/ 함께 살아가고 있습니다.//'
+        }
+      ]
+    };
+
+    // 앱 상태
+    const state = {
+      textData: JSON.parse(JSON.stringify(DEFAULT_TEXT)),
+      selectedScope: 'all',
+      selectedRole: '',
+      showWedges: true,
+      fontSizeRem: 1.3,
+      isRecording: false,
+      startTime: null,
+      timerInterval: null,
+      recognition: null,
+      audioContext: null,
+      mediaStream: null,
+      mediaRecorder: null,
+      recordedChunks: [],
+      sessionVideos: {}, // recordId -> objectURL
+      analyser: null,
+      volumeAnimFrame: null,
+      volumeSamples: [],
+      pauseCount: 0,
+      lastLoudTime: 0,
+      inSilence: false,
+      finalTranscript: '',
+      interimTranscript: '',
+      wordTokens: [],
+      history: []
+    };
+
+    try {
+      const savedHistory = localStorage.getItem('reading_practice_history_v1_roleplay');
+      if (savedHistory) state.history = JSON.parse(savedHistory);
+    } catch (e) {
+      state.history = [];
+    }
+
+    const el = {
+      studentNameInput: document.getElementById('studentNameInput'),
+      roleSelect: document.getElementById('roleSelect'),
+      paragraphTabs: document.getElementById('paragraphTabs'),
+      toggleWedges: document.getElementById('toggleWedges'),
+      fontSmallerBtn: document.getElementById('fontSmallerBtn'),
+      fontLargerBtn: document.getElementById('fontLargerBtn'),
+      ttsPreviewBtn: document.getElementById('ttsPreviewBtn'),
+      currentSectionBadge: document.getElementById('currentSectionBadge'),
+      textTitleDisplay: document.getElementById('textTitleDisplay'),
+      textAuthorDisplay: document.getElementById('textAuthorDisplay'),
+      prompterBody: document.getElementById('prompterBody'),
+      recordBtn: document.getElementById('recordBtn'),
+      recordBtnIcon: document.getElementById('recordBtnIcon'),
+      recordBtnText: document.getElementById('recordBtnText'),
+      useCameraToggle: document.getElementById('useCameraToggle'),
+      micPulseRing: document.getElementById('micPulseRing'),
+      demoBtn: document.getElementById('demoBtn'),
+      timerDisplay: document.getElementById('timerDisplay'),
+      volumeBar: document.getElementById('volumeBar'),
+      volumeLabel: document.getElementById('volumeLabel'),
+      speechSupportStatus: document.getElementById('speechSupportStatus'),
+      liveTranscript: document.getElementById('liveTranscript'),
+      videoBoxTitle: document.getElementById('videoBoxTitle'),
+      recBadge: document.getElementById('recBadge'),
+      downloadVideoBtn: document.getElementById('downloadVideoBtn'),
+      cameraPreview: document.getElementById('cameraPreview'),
+      recordedVideoPlayer: document.getElementById('recordedVideoPlayer'),
+      videoPlaceholder: document.getElementById('videoPlaceholder'),
+      waveformBox: document.getElementById('waveformBox'),
+      waveformSummary: document.getElementById('waveformSummary'),
+      waveformCanvas: document.getElementById('waveformCanvas'),
+      gradeBadge: document.getElementById('gradeBadge'),
+      totalScoreDisplay: document.getElementById('totalScoreDisplay'),
+      scoreSummaryMsg: document.getElementById('scoreSummaryMsg'),
+      accuracyScoreText: document.getElementById('accuracyScoreText'),
+      accuracyBar: document.getElementById('accuracyBar'),
+      speedScoreText: document.getElementById('speedScoreText'),
+      speedBar: document.getElementById('speedBar'),
+      pauseScoreText: document.getElementById('pauseScoreText'),
+      pauseBar: document.getElementById('pauseBar'),
+      volumeScoreText: document.getElementById('volumeScoreText'),
+      volumeScoreBar: document.getElementById('volumeScoreBar'),
+      feedbackList: document.getElementById('feedbackList'),
+      toggleHistoryBtn: document.getElementById('toggleHistoryBtn'),
+      historyCountBadge: document.getElementById('historyCountBadge'),
+      historyModal: document.getElementById('historyModal'),
+      closeHistoryBtn: document.getElementById('closeHistoryBtn'),
+      historyTableContainer: document.getElementById('historyTableContainer'),
+      clearHistoryBtn: document.getElementById('clearHistoryBtn'),
+      exportCsvBtn: document.getElementById('exportCsvBtn'),
+      openEditTextBtn: document.getElementById('openEditTextBtn'),
+      editTextModal: document.getElementById('editTextModal'),
+      closeEditModalBtn: document.getElementById('closeEditModalBtn'),
+      customTitleInput: document.getElementById('customTitleInput'),
+      customBodyInput: document.getElementById('customBodyInput'),
+      resetDefaultTextBtn: document.getElementById('resetDefaultTextBtn'),
+      saveCustomTextBtn: document.getElementById('saveCustomTextBtn'),
+      toastMsg: document.getElementById('toastMsg')
+    };
+
+
+    // ===== 역할극 지원: "역할: (지문) 대사" 형식 해석 =====
+    function parseRoleLine(raw) {
+      let text = raw.trim();
+      let role = '';
+      let dir = '';
+      const m = text.match(/^([가-힣A-Za-z0-9 ]{1,8}?)\s*[:：]\s*/);
+      if (m) { role = m[1].trim(); text = text.slice(m[0].length); }
+      const dirs = [];
+      text = text.replace(/\(([^)]*)\)/g, (_, d) => { dirs.push(d.trim()); return ' '; });
+      dir = dirs.join(' · ');
+      text = text.replace(/\s+/g, ' ').trim();
+      return { role, dir, raw: text };
+    }
+    function buildParagraphs(rawBlocks) {
+      return rawBlocks.map((block, i) => {
+        const p = parseRoleLine(block);
+        return { id: i + 1, label: `${i + 1}문단`, role: p.role, dir: p.dir, raw: p.raw };
+      });
+    }
+    function getRoles() {
+      const set = [];
+      state.textData.paragraphs.forEach(p => { if (p.role && !set.includes(p.role)) set.push(p.role); });
+      return set;
+    }
+    function renderRoleSelect() {
+      const roles = getRoles();
+      el.roleSelect.innerHTML = '<option value="">전체(모든 역할)</option>' +
+        roles.map(r => `<option value="${r}">${r}</option>`).join('');
+      if (!roles.includes(state.selectedRole)) state.selectedRole = '';
+      el.roleSelect.value = state.selectedRole;
+      el.roleSelect.parentElement.classList.toggle('hidden', roles.length === 0);
+    }
+    const ROLEPLAY_TEXT = {
+      title: '신기한 구슬 (역할극)',
+      author: '글: 원유순, 그림: 정경아',
+      blocks: [
+'해설: 강토의 가슴속에는/ 촛불 하나가 환하게 밝혀졌습니다.// 바로/ 열 살 생일 선물에 대한 희망이었습니다.// 그러나 큰일은/ 엉뚱한 곳에서 터졌습니다.// 강토의 생일을 하루 앞두고/ 할아버지가 큰 병이 나셨기 때문입니다.// 삽시간에/ 집안 분위기가 먹구름이 드리운 것처럼/ 무겁게 가라앉았습니다.//',
+'해설: 다음 날 아침/ 강토는 일찍 일어나/ 집안 분위기를 살폈습니다.// 엄마는 부스스한 얼굴로/ 아침상을 차리고 있었습니다.// 케이크는커녕/ 미역국 한 그릇도 없었습니다.// 강토는 차마/ 생일이라는 말을 입에 올리지 못했습니다.//',
+'강토: (서운한 마음을 꾹 누르고) 엄마,/ 할아버지는/ 좀 어떠세요?//',
+'엄마: 오늘/ 아빠가/ 큰 병원으로 모셔 갈 거야.//',
+'강토: (힘없이) 네에.//',
+'송이: (기특하게) 엄마,/ 오늘/ 오빠 생일인데.//',
+'엄마: (미안한 얼굴로 쩔쩔매며) 어머,/ 그러네.// 아이고,/ 강토야,/ 어쩌니?//',
+'강토: (애써 어른스럽게) 괜찮아.// 생일은/ 뭐/ 내년에도 있잖아.//',
+'엄마: 강토야,/ 미안해.// 이따가/ 송이랑 피자 시켜 먹어.//',
+'해설: 강토는 터덜터덜/ 힘없이 집을 나섰습니다.//',
+'강토: (혼잣말로, 속상하게) 쳇,/ 할아버지/ 순 엉터리.// 거짓말쟁이.//',
+'해설: 열 살 생일에는/ 하늘의 선물을 받을 수 있다더니,/ 선물은커녕/ 미역국도 못 얻어먹는 신세가/ 처량했습니다.// 가슴에/ 무거운 쇳덩이가 열 개는 올라앉은 것처럼/ 답답했습니다.//',
+'해설: 강토는 수업을 마치자마자/ 부리나케 교실을 빠져나왔습니다.// 시무룩하게 서서/ 현관 비밀번호를 꾹꾹 눌렀습니다.// 그런데/ 번호를 다 누르기도 전에/ 현관문이 벌컥 열렸습니다.//',
+'강토: (깜짝 놀라며) 할머니!/ 언제 오셨어요?//',
+'할머니: (반갑게) 강토로구나.// 어서 오너라.//',
+'강토: 할아버지는요?//',
+'할머니: 할아버지?/ 오늘 큰 병원으로 가셨으니/ 차차 나아지실 거다.//',
+'강토: (실망해서 힘없이) 네에.//',
+'할머니: (따뜻하게) 우리 강토/ 오늘이 생일이지?// 미역국 끓여 놨으니/ 어서 들어오너라.//',
+'해설: 미역국이라는 말에/ 강토의 눈물샘이/ 확 터져 버렸습니다.//',
+'할머니: (놀리듯) 원,/ 녀석도.// 그렇게 눈물이 많아서/ 쓰나?//',
+'해설: 강토는 얼른/ 떨어지는 눈물을 꿀꺽 삼켰습니다.// 식탁에는/ 조기구이에 쇠고기미역국,/ 전과 잡채,/ 강토가 좋아하는 계란말이까지/ 푸짐한 생일상이 차려져 있었습니다.// 서운했던 강토의 마음이/ 스르르 풀렸습니다.//',
+'송이: (밝게) 오빠,/ 생일 축하해.//',
+'강토: 고마워.// 근데/ 선물은 없어?//',
+'송이: (혀를 쏙 내밀며) 헤,/ 미안!//',
+'할머니: (무릎을 탁 치며) 아이고,/ 내 정신 좀 봐.// 할아버지가 주시는 거야.// 며칠 전/ 네 생일 선물이라며/ 꼭꼭 챙겨 두시더구나.//',
+'강토: (기대에 차서) 생일 선물이요?//',
+'해설: 강토는 상자를 소중하게 받쳐 들고/ 방으로 들어왔습니다.// 송이가 뒤따라오며/ 보챘습니다.//',
+'송이: 오빠,/ 그게 뭐야?// 나도 좀 봐.//',
+'해설: 강토는 서둘러 방문을 잠그고/ 보자기를 풀었습니다.// 심호흡을 하고는/ 조심스럽게 뚜껑을 열었습니다.// 상자 안에는/ 왕사탕만 한 쇠구슬이 들어 있었습니다.// 불그스름하게 녹슨 자국이/ 군데군데 보이는 게/ 영 볼품이 없었습니다.//',
+'강토: (김이 빠져서) 애개,/ 이게 뭐야?//',
+'강토: (울컥 부아가 치밀어) 쳇,/ 할아버지는/ 완전 뻥쟁이야.//',
+'해설: 강토가 구슬을/ 아무렇게나 상자 속으로 툭 떨어뜨렸을 때였습니다.//',
+'구슬 소리: 별로롱!//',
+'강토: (깜짝 놀라며) 엥?//',
+'해설: 구슬이 뱅그르르 돌더니/ 은빛으로 반짝반짝/ 빛을 냈습니다.//'
+      ]
+    };
+
+    function showToast(msg) {
+      el.toastMsg.textContent = msg;
+      el.toastMsg.classList.remove('hidden');
+      clearTimeout(el.toastMsg._t);
+      el.toastMsg._t = setTimeout(() => el.toastMsg.classList.add('hidden'), 2800);
+    }
+
+    function normalizeKorean(str) {
+      return (str || '')
+        .replace(/\/\/|\//g, '')
+        .replace(/[^가-힣a-zA-Z0-9]/g, '')
+        .trim();
+    }
+
+    function similarity(a, b) {
+      if (!a && !b) return 1;
+      if (!a || !b) return 0;
+      const m = a.length, n = b.length;
+      const dp = Array.from({ length: m + 1 }, () => Array(n + 1).fill(0));
+      for (let i = 0; i <= m; i++) dp[i][0] = i;
+      for (let j = 0; j <= n; j++) dp[0][j] = j;
+      for (let i = 1; i <= m; i++) {
+        for (let j = 1; j <= n; j++) {
+          const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+          dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
+        }
+      }
+      return 1 - dp[m][n] / Math.max(m, n);
+    }
+
+    function getScopeParagraphs() {
+      if (state.selectedScope === 'all') return state.textData.paragraphs;
+      return state.textData.paragraphs.filter(p => p.id === state.selectedScope);
+    }
+    // 채점·녹음 대상: 선택한 범위 중 "내 역할"의 대사만
+    function getActiveParagraphs() {
+      const list = getScopeParagraphs();
+      if (!state.selectedRole) return list;
+      return list.filter(p => p.role === state.selectedRole);
+    }
+
+    function renderTabs() {
+      const items = [
+        { id: 'all', label: '전체' },
+        ...state.textData.paragraphs.map(p => ({ id: p.id, label: p.label }))
+      ];
+      el.paragraphTabs.innerHTML = items.map(item => {
+        const active = state.selectedScope === item.id;
+        return `<button type="button" data-scope="${item.id}"
+          class="scope-tab px-3 py-1.5 rounded-xl text-xs font-extrabold transition ${
+            active
+              ? 'bg-emerald-600 text-white shadow-sm'
+              : 'bg-slate-100 text-slate-600 hover:bg-emerald-50 hover:text-emerald-800'
+          }">${item.label}</button>`;
+      }).join('');
+
+      el.paragraphTabs.querySelectorAll('.scope-tab').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (state.isRecording) {
+            showToast('녹화를 먼저 멈춘 뒤 문단을 바꿔 주세요.');
+            return;
+          }
+          const val = btn.dataset.scope;
+          state.selectedScope = val === 'all' ? 'all' : Number(val);
+          renderTabs();
+          renderPrompter();
+        });
+      });
+
+      const activeItem = items.find(i => i.id === state.selectedScope);
+      el.currentSectionBadge.textContent = activeItem ? `${activeItem.label} 읽기` : '전체 읽기';
+      el.textTitleDisplay.textContent = state.textData.title;
+      el.textAuthorDisplay.textContent = state.textData.author || '';
+    }
+
+    function renderPrompter(tokenStates = null) {
+      const paragraphs = getScopeParagraphs();
+      state.wordTokens = [];
+      let tokenIdx = 0;
+
+      const html = paragraphs.map(p => {
+        const mine = !state.selectedRole || p.role === state.selectedRole;
+        const roleBadge = p.role
+          ? `<span class="shrink-0 mt-1 px-2 py-0.5 rounded-lg text-xs font-extrabold ${mine ? 'bg-indigo-600 text-white' : 'bg-slate-200 text-slate-500'}">${p.role}</span>`
+          : '';
+        const dirHtml = p.dir ? `<span class="block text-sm font-bold text-rose-600 mb-0.5">(${p.dir})</span>` : '';
+        if (!mine) {
+          const plain = p.raw.replace(/\/\//g, '').replace(/\//g, '');
+          return `<div class="flex items-start gap-3 opacity-45">
+            <span class="shrink-0 mt-1.5 w-7 h-7 rounded-lg bg-slate-100 text-slate-500 text-xs font-extrabold flex items-center justify-center">${p.id}</span>
+            ${roleBadge}
+            <p class="flex-1 text-slate-500" style="font-size:0.85em">${dirHtml}${plain}</p>
+          </div>`;
+        }
+        const parts = p.raw.trim().split(/\s+/);
+        const tokensHtml = parts.map(part => {
+          let wedge = '';
+          let cleanWord = part;
+          if (cleanWord.endsWith('//')) {
+            wedge = 'double';
+            cleanWord = cleanWord.slice(0, -2);
+          } else if (cleanWord.endsWith('/')) {
+            wedge = 'single';
+            cleanWord = cleanWord.slice(0, -1);
+          }
+
+          const myIdx = tokenIdx++;
+          state.wordTokens.push({
+            idx: myIdx,
+            display: cleanWord,
+            norm: normalizeKorean(cleanWord),
+            wedgeAfter: wedge
+          });
+
+          let statusClass = '';
+          if (tokenStates && tokenStates[myIdx]) {
+            if (tokenStates[myIdx] === 'matched') statusClass = 'word-matched';
+            else if (tokenStates[myIdx] === 'missed') statusClass = 'word-missed';
+            else if (tokenStates[myIdx] === 'current') statusClass = 'word-current';
+          }
+
+          const wedgeHtml = state.showWedges
+            ? (wedge === 'double'
+                ? '<span class="wedge-double" title="문장 끝: 한 박자 쉬어 읽기">∨∨</span>'
+                : wedge === 'single'
+                  ? '<span class="wedge-single" title="잠깐 끊어 읽기">∨</span>'
+                  : '')
+            : '';
+
+          return `<span id="tok-${myIdx}" class="word-token ${statusClass}">${cleanWord}</span>${wedgeHtml}`;
+        }).join(' ');
+
+        return `<div class="flex items-start gap-3">
+          <span class="shrink-0 mt-1.5 w-7 h-7 rounded-lg bg-emerald-100 text-emerald-800 text-xs font-extrabold flex items-center justify-center">${p.id}</span>
+          ${roleBadge}
+          <p class="flex-1">${dirHtml}${tokensHtml}</p>
+        </div>`;
+      }).join('');
+
+      el.prompterBody.innerHTML = html;
+      el.prompterBody.style.fontSize = `${state.fontSizeRem}rem`;
+    }
+
+    function updateLiveHighlight(spokenText) {
+      const spokenNormWords = spokenText.trim().split(/\s+/).map(normalizeKorean).filter(Boolean);
+      if (!spokenNormWords.length) return;
+
+      let searchFrom = 0;
+      const tokenStates = {};
+      let lastMatchedIdx = -1;
+
+      spokenNormWords.forEach(sw => {
+        for (let i = searchFrom; i < Math.min(searchFrom + 8, state.wordTokens.length); i++) {
+          const target = state.wordTokens[i].norm;
+          if (!target) continue;
+          if (target === sw || similarity(target, sw) >= 0.5) {
+            tokenStates[i] = 'matched';
+            lastMatchedIdx = i;
+            searchFrom = i + 1;
+            break;
+          }
+        }
+      });
+
+      if (lastMatchedIdx + 1 < state.wordTokens.length) {
+        tokenStates[lastMatchedIdx + 1] = 'current';
+      }
+
+      state.wordTokens.forEach((t, idx) => {
+        const node = document.getElementById(`tok-${idx}`);
+        if (!node) return;
+        node.classList.remove('word-matched', 'word-current', 'word-missed');
+        if (tokenStates[idx] === 'matched') node.classList.add('word-matched');
+        else if (tokenStates[idx] === 'current') {
+          node.classList.add('word-current');
+          node.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+      });
+    }
+
+    // 녹화된 영상(Blob)의 오디오 트랙을 직접 디코딩하여 파형·성량·끊어읽기 분석
+    async function analyzeRecordedAudioBlob(blob) {
+      try {
+        const arrayBuf = await blob.arrayBuffer();
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        const ctx = new AudioCtx();
+        const audioBuffer = await ctx.decodeAudioData(arrayBuf);
+        const channelData = audioBuffer.getChannelData(0);
+        const sampleRate = audioBuffer.sampleRate;
+
+        // 0.05초(50ms) 단위로 RMS 음량 계산
+        const step = Math.max(1, Math.floor(sampleRate * 0.05));
+        const rmsList = [];
+        let totalRms = 0;
+        for (let i = 0; i < channelData.length; i += step) {
+          let sumSq = 0;
+          const end = Math.min(i + step, channelData.length);
+          for (let j = i; j < end; j++) {
+            sumSq += channelData[j] * channelData[j];
+          }
+          const rms = Math.sqrt(sumSq / (end - i));
+          rmsList.push(rms);
+          totalRms += rms;
+        }
+
+        const avgRms = rmsList.length ? totalRms / rmsList.length : 0;
+        // 0.35초(7프레임) 이상 낮은 음량 지속 시 끊어 읽기로 판정
+        const silenceThreshold = Math.max(0.012, avgRms * 0.35);
+        let pauseEvents = 0;
+        let silenceFrames = 0;
+        let hadVoice = false;
+
+        rmsList.forEach(v => {
+          if (v > silenceThreshold) {
+            if (hadVoice && silenceFrames >= 4) {
+              pauseEvents++;
+            }
+            hadVoice = true;
+            silenceFrames = 0;
+          } else if (hadVoice) {
+            silenceFrames++;
+          }
+        });
+
+        // 파형 그리기
+        drawWaveform(rmsList, silenceThreshold);
+        try { await ctx.close(); } catch (e) {}
+
+        // 평균 음량 0~100 스케일 변환
+        const scaledVol = Math.min(100, Math.round(avgRms * 750));
+        return {
+          pauseCount: pauseEvents,
+          avgVolume: scaledVol,
+          duration: audioBuffer.duration
+        };
+      } catch (err) {
+        return null;
+      }
+    }
+
+    function drawWaveform(rmsList, threshold) {
+      el.waveformBox.classList.remove('hidden');
+      const canvas = el.waveformCanvas;
+      const c = canvas.getContext('2d');
+      const w = canvas.width;
+      const h = canvas.height;
+      c.clearRect(0, 0, w, h);
+
+      if (!rmsList.length) return;
+      const bars = 70;
+      const chunkSize = Math.max(1, Math.floor(rmsList.length / bars));
+      const maxVal = Math.max(0.05, ...rmsList);
+
+      for (let b = 0; b < bars; b++) {
+        let sum = 0;
+        const start = b * chunkSize;
+        const end = Math.min(start + chunkSize, rmsList.length);
+        for (let i = start; i < end; i++) sum += rmsList[i];
+        const val = sum / Math.max(1, end - start);
+        const barH = Math.max(4, (val / maxVal) * (h - 10));
+        const x = (b / bars) * w + 1;
+        const bw = Math.max(2, w / bars - 2);
+        c.fillStyle = val <= threshold ? '#cbd5e1' : '#10b981';
+        c.fillRect(x, (h - barH) / 2, bw, barH);
+      }
+      el.waveformSummary.textContent = '초록: 목소리 · 회색: 끊어 읽기';
+    }
+
+    function evaluateReading(spokenText, durationSec, isDemo = false, videoAnalysis = null, videoUrl = null, audioOnly = false) {
+      const targetTokens = state.wordTokens.filter(t => t.norm.length > 0);
+      const spokenWords = spokenText.trim().split(/\s+/).map(w => ({
+        raw: w,
+        norm: normalizeKorean(w)
+      })).filter(w => w.norm.length > 0);
+
+      // 1. 정확도 채점
+      const tokenStates = {};
+      const missedWords = [];
+      let matchedCount = 0;
+      let spIdx = 0;
+
+      (audioOnly ? [] : targetTokens).forEach((tok) => {
+        let found = false;
+        for (let j = spIdx; j < Math.min(spIdx + 8, spokenWords.length); j++) {
+          const sim = similarity(tok.norm, spokenWords[j].norm);
+          if (sim >= 0.5) {
+            found = true;
+            spIdx = j + 1;
+            break;
+          }
+        }
+        if (found) {
+          matchedCount++;
+          tokenStates[tok.idx] = 'matched';
+        } else {
+          tokenStates[tok.idx] = 'missed';
+          missedWords.push(tok.display);
+        }
+      });
+
+      renderPrompter(tokenStates);
+
+      const accuracyRatio = targetTokens.length > 0 ? matchedCount / targetTokens.length : 0;
+      const accuracyScore = Math.round(accuracyRatio * 100);
+
+      // 2. 읽기 속도 채점
+      const totalSyllables = targetTokens.reduce((acc, t) => acc + t.norm.length, 0);
+      const effectiveDuration = videoAnalysis && videoAnalysis.duration ? videoAnalysis.duration : durationSec;
+      const safeDuration = Math.max(effectiveDuration, 3);
+      const cpm = Math.round((totalSyllables / safeDuration) * 60);
+
+      let speedScore = 100;
+      let speedFeedback = '딱 알맞은 빠르기로 아주 자연스럽게 읽었어요!';
+      if (cpm > 320) {
+        speedScore = Math.max(60, 100 - Math.round((cpm - 320) / 4));
+        speedFeedback = `조금 빠르게 읽었어요(분당 약 ${cpm}글자). 쐐기표(∨)마다 잠깐 숨을 고르며 천천히 읽어 보세요.`;
+      } else if (cpm < 130) {
+        speedScore = Math.max(60, 100 - Math.round((130 - cpm) / 3));
+        speedFeedback = `조금 느리게 읽었어요(분당 약 ${cpm}글자). 낱말을 이어서 조금만 더 매끄럽게 읽어 볼까요?`;
+      }
+
+      // 3. 끊어 읽기 (영상 오디오 분석 우선 반영)
+      const expectedPauses = state.wordTokens.filter(t => t.wedgeAfter).length;
+      const actualPauses = isDemo
+        ? Math.round(expectedPauses * 0.85)
+        : (videoAnalysis ? videoAnalysis.pauseCount : state.pauseCount);
+
+      let pauseScore = 85;
+      let pauseFeedback = '쐐기표(∨)와 겹쐐기표(∨∨)에서 끊어 읽기를 잘 지켰어요!';
+      if (expectedPauses > 0) {
+        const ratio = actualPauses / expectedPauses;
+        if (ratio >= 0.35 && ratio <= 1.8) {
+          pauseScore = Math.min(100, Math.round(80 + (1 - Math.abs(1 - ratio)) * 20));
+        } else if (ratio < 0.35) {
+          pauseScore = Math.max(55, Math.round(ratio * 160));
+          pauseFeedback = `쉼 없이 이어서 읽은 곳이 많아요. 파란색 ∨에서는 잠깐, 빨간색 ∨∨에서는 한 박자 꼭 쉬어 주세요.`;
+        } else {
+          pauseScore = 76;
+          pauseFeedback = `중간에 자주 멈추었어요. ∨ 표시가 없는 곳은 한 호흡으로 이어 읽어 보세요.`;
+        }
+      }
+
+      // 4. 목소리 크기 (영상 오디오 분석 우선 반영)
+      const avgVol = isDemo
+        ? 45
+        : (videoAnalysis
+            ? videoAnalysis.avgVolume
+            : (state.volumeSamples.length
+                ? state.volumeSamples.reduce((a, b) => a + b, 0) / state.volumeSamples.length
+                : 30));
+
+      let volumeScore = 95;
+      let volumeFeedback = '영상 속 목소리 크기가 아주 또렷하고 듣기 좋아요!';
+      if (avgVol < 15) {
+        volumeScore = 65;
+        volumeFeedback = '목소리가 조금 작게 녹음되었어요. 웨일북 카메라·마이크를 향해 조금 더 자신 있게 읽어 보세요!';
+      } else if (avgVol < 25) {
+        volumeScore = 82;
+        volumeFeedback = '잘 들렸지만, 끝까지 또렷한 목소리로 읽으면 더 좋아요.';
+      }
+
+      const totalScore = audioOnly
+        ? Math.round(speedScore * 0.35 + pauseScore * 0.40 + volumeScore * 0.25)
+        : Math.round(
+            accuracyScore * 0.45 +
+            speedScore * 0.20 +
+            pauseScore * 0.20 +
+            volumeScore * 0.15
+          );
+
+      // UI 반영
+      el.totalScoreDisplay.textContent = totalScore;
+      el.accuracyScoreText.textContent = audioOnly ? '채점 안 함 (음성 인식 안 됨)' : `${accuracyScore}점 (${matchedCount}/${targetTokens.length}어절)`;
+      el.accuracyBar.style.width = audioOnly ? '0%' : `${accuracyScore}%`;
+      el.speedScoreText.textContent = `${speedScore}점`;
+      el.speedBar.style.width = `${speedScore}%`;
+      el.pauseScoreText.textContent = `${pauseScore}점`;
+      el.pauseBar.style.width = `${pauseScore}%`;
+      el.volumeScoreText.textContent = `${volumeScore}점`;
+      el.volumeScoreBar.style.width = `${volumeScore}%`;
+
+      if (totalScore >= 90) {
+        el.gradeBadge.textContent = '최고예요! ⭐⭐⭐';
+        el.gradeBadge.className = 'px-2.5 py-1 rounded-full text-xs font-extrabold bg-emerald-100 text-emerald-800';
+        el.scoreSummaryMsg.innerHTML = `<b>참 잘했어요!</b> 표정과 목소리 모두 아주 자연스럽네요.`;
+        if (typeof confetti === 'function') {
+          confetti({ particleCount: 70, spread: 60, origin: { y: 0.7 } });
+        }
+      } else if (totalScore >= 75) {
+        el.gradeBadge.textContent = '잘했어요! ⭐⭐';
+        el.gradeBadge.className = 'px-2.5 py-1 rounded-full text-xs font-extrabold bg-blue-100 text-blue-800';
+        el.scoreSummaryMsg.innerHTML = `<b>좋아요!</b> 아래 고칠 점 한두 가지만 고치면 완벽해요.`;
+      } else {
+        el.gradeBadge.textContent = '조금 더 연습해요 ⭐';
+        el.gradeBadge.className = 'px-2.5 py-1 rounded-full text-xs font-extrabold bg-amber-100 text-amber-800';
+        el.scoreSummaryMsg.innerHTML = `<b>괜찮아요!</b> 빨간 밑줄이 그어진 낱말을 먼저 천천히 연습해 봐요.`;
+      }
+
+      const feedbacks = [];
+      if (audioOnly) {
+        feedbacks.push({
+          type: 'warn',
+          title: '낱말 정확도는 채점하지 못했어요',
+          body: '음성 인식이 되지 않아 녹음된 소리의 크기·빠르기·쉬는 곳만 분석했어요. 낱말 정확도는 선생님과 함께 확인해 주세요.'
+        });
+      } else if (missedWords.length > 0) {
+        const sampleMissed = missedWords.slice(0, 5).map(w => `<b>'${w}'</b>`).join(', ');
+        const extra = missedWords.length > 5 ? ` 외 ${missedWords.length - 5}개` : '';
+        feedbacks.push({
+          type: 'warn',
+          title: '다시 확인해 볼 낱말',
+          body: `${sampleMissed}${extra} 부분을 빠뜨렸거나 다르게 읽었어요. 본문의 빨간 밑줄을 보고 다시 읽어 보세요.`
+        });
+      } else {
+        feedbacks.push({
+          type: 'good',
+          title: '정확한 발음과 읽기',
+          body: '모든 낱말을 빠뜨리지 않고 아주 정확하게 읽었어요!'
+        });
+      }
+
+      feedbacks.push({
+        type: pauseScore >= 80 ? 'good' : 'warn',
+        title: '끊어 읽기 (∨ · ∨∨)',
+        body: pauseFeedback
+      });
+      feedbacks.push({
+        type: speedScore >= 80 ? 'good' : 'warn',
+        title: '읽기 빠르기',
+        body: speedFeedback
+      });
+      feedbacks.push({
+        type: volumeScore >= 80 ? 'good' : 'warn',
+        title: '영상 속 목소리 크기',
+        body: volumeFeedback
+      });
+
+      el.feedbackList.innerHTML = feedbacks.map(f => `
+        <div class="p-2.5 rounded-xl border ${
+          f.type === 'good'
+            ? 'bg-emerald-50/70 border-emerald-200 text-emerald-950'
+            : 'bg-rose-50/70 border-rose-200 text-rose-950'
+        }">
+          <div class="font-extrabold text-xs mb-0.5">${f.type === 'good' ? '✅' : '🔧'} ${f.title}</div>
+          <div class="text-xs leading-relaxed">${f.body}</div>
+        </div>
+      `).join('');
+
+      const recordId = 'rec_' + Date.now();
+      if (videoUrl) {
+        state.sessionVideos[recordId] = videoUrl;
+      }
+
+      saveRecord({
+        id: recordId,
+        date: new Date().toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }),
+        student: el.studentNameInput.value.trim() || '이름 없음',
+        scope: (state.selectedScope === 'all' ? '전체' : `${state.selectedScope}문단`) + (state.selectedRole ? ` · 역할: ${state.selectedRole}` : ''),
+        totalScore,
+        accuracyScore,
+        speedScore,
+        pauseScore,
+        missedCount: missedWords.length,
+        hasVideo: Boolean(videoUrl),
+        tip: missedWords.length > 0 ? `주의 낱말: ${missedWords.slice(0, 3).join(', ')}` : pauseFeedback
+      });
+    }
+
+    function saveRecord(record) {
+      state.history.unshift(record);
+      if (state.history.length > 100) state.history.pop();
+      try {
+        localStorage.setItem('reading_practice_history_v1_roleplay', JSON.stringify(state.history));
+      } catch (e) {}
+      el.historyCountBadge.textContent = state.history.length;
+    }
+
+    // 카메라 + 마이크 녹화 시작
+    async function startRecording() {
+      if (!getActiveParagraphs().length) {
+        showToast('선택한 범위에 내 역할의 대사가 없어요. 문단이나 역할을 바꿔 주세요.');
+        return;
+      }
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRecognition) {
+        el.speechSupportStatus.textContent = '이 브라우저는 음성 인식을 지원하지 않아 체험하기를 권장해요';
+        el.speechSupportStatus.className = 'text-[11px] font-bold text-rose-600';
+        showToast('크롬 또는 웨일 브라우저에서 음성 인식을 사용할 수 있어요.');
+        return;
+      }
+
+      const wantCamera = el.useCameraToggle.checked;
+      try {
+        state.mediaStream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, autoGainControl: true },
+          video: wantCamera ? { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } } : false
+        });
+      } catch (err) {
+        // 카메라가 없거나 거부된 경우 마이크로만 폴백 시도
+        if (wantCamera) {
+          try {
+            state.mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+            el.useCameraToggle.checked = false;
+            showToast('카메라를 찾지 못해 마이크로만 녹음할게요.');
+          } catch (micErr) {
+            showToast('카메라/마이크 권한을 허용해 주세요!');
+            return;
+          }
+        } else {
+          showToast('마이크 권한을 허용해 주세요!');
+          return;
+        }
+      }
+
+      // 카메라 미리보기 연결
+      const hasVideoTrack = state.mediaStream.getVideoTracks().length > 0;
+      if (hasVideoTrack) {
+        el.cameraPreview.srcObject = state.mediaStream;
+        el.cameraPreview.classList.remove('hidden');
+        el.recordedVideoPlayer.classList.add('hidden');
+        el.videoPlaceholder.classList.add('hidden');
+        el.videoBoxTitle.textContent = '녹화 중 (내 모습)';
+        el.recBadge.classList.remove('hidden');
+        el.downloadVideoBtn.classList.add('hidden');
+      } else {
+        el.cameraPreview.classList.add('hidden');
+        el.recordedVideoPlayer.classList.add('hidden');
+        el.videoPlaceholder.classList.remove('hidden');
+        el.videoBoxTitle.textContent = '마이크 녹음 중';
+      }
+      el.waveformBox.classList.add('hidden');
+
+      // MediaRecorder 설정 (영상 + 소리 녹화)
+      state.recordedChunks = [];
+      try {
+        const mimeOptions = ['video/webm;codecs=vp8,opus', 'video/webm', 'audio/webm'];
+        const supportedMime = mimeOptions.find(m => MediaRecorder.isTypeSupported(m));
+        state.mediaRecorder = supportedMime
+          ? new MediaRecorder(state.mediaStream, { mimeType: supportedMime })
+          : new MediaRecorder(state.mediaStream);
+        state.mediaRecorder.ondataavailable = (e) => {
+          if (e.data && e.data.size > 0) state.recordedChunks.push(e.data);
+        };
+        state.mediaRecorder.start(250);
+      } catch (recErr) {
+        state.mediaRecorder = null;
+      }
+
+      // 실시간 볼륨 분석
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      state.audioContext = new AudioCtx();
+      const source = state.audioContext.createMediaStreamSource(state.mediaStream);
+      state.analyser = state.audioContext.createAnalyser();
+      state.analyser.fftSize = 512;
+      source.connect(state.analyser);
+
+      state.volumeSamples = [];
+      state.pauseCount = 0;
+      state.lastLoudTime = Date.now();
+      state.inSilence = false;
+
+      const dataArray = new Uint8Array(state.analyser.frequencyBinCount);
+      function monitorVolume() {
+        if (!state.isRecording) return;
+        state.analyser.getByteFrequencyData(dataArray);
+        let sum = 0;
+        for (let i = 0; i < dataArray.length; i++) sum += dataArray[i];
+        const avg = sum / dataArray.length;
+        const pct = Math.min(100, Math.round((avg / 75) * 100));
+
+        el.volumeBar.style.width = `${pct}%`;
+        el.volumeLabel.textContent = pct > 55 ? '크고 또렷함' : pct > 20 ? '알맞음' : '조용함';
+        if (pct > 12) {
+          state.volumeSamples.push(pct);
+          state.lastLoudTime = Date.now();
+          state.inSilence = false;
+        } else if (!state.inSilence && Date.now() - state.lastLoudTime > 200 && state.volumeSamples.length > 5) {
+          state.pauseCount++;
+          state.inSilence = true;
+        }
+        state.volumeAnimFrame = requestAnimationFrame(monitorVolume);
+      }
+
+      // 실시간 음성 인식
+      state.recognition = new SpeechRecognition();
+      state.recognition.lang = 'ko-KR';
+      state.recognition.continuous = true;
+      state.recognition.interimResults = true;
+      state.recognition.maxAlternatives = 1;
+      state.finalTranscript = '';
+      state.interimTranscript = '';
+      state.recognitionFatal = false;
+
+      state.recognition.onresult = (event) => {
+        let interim = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const transcript = event.results[i][0].transcript;
+          if (event.results[i].isFinal) state.finalTranscript += transcript + ' ';
+          else interim += transcript;
+        }
+        state.interimTranscript = interim;
+        const combined = (state.finalTranscript + ' ' + interim).trim();
+        el.liveTranscript.textContent = combined || '소리를 듣고 있어요...';
+        updateLiveHighlight(combined);
+      };
+
+      state.recognition.onstart = () => {
+        el.speechSupportStatus.textContent = '🎤 듣는 중이에요';
+        el.speechSupportStatus.className = 'text-[11px] font-bold text-emerald-700';
+      };
+      state.recognition.onerror = (e) => {
+        const msgs = {
+          'not-allowed': '마이크 권한이 막혀 있어요. 주소창 자물쇠에서 마이크를 허용해 주세요.',
+          'service-not-allowed': '이 브라우저는 음성 인식 서비스를 쓸 수 없어요. 크롬으로 열어 보세요.',
+          'network': '음성 인식 서버에 연결하지 못했어요. 인터넷 연결을 확인하거나 크롬을 써 보세요.',
+          'audio-capture': '마이크를 찾지 못했어요. 다른 프로그램이 마이크를 쓰고 있는지 확인해 주세요.',
+          'language-not-supported': '한국어 음성 인식을 지원하지 않아요.'
+        };
+        if (e.error === 'no-speech' || e.error === 'aborted') return;
+        el.speechSupportStatus.textContent = msgs[e.error] || ('음성 인식 오류: ' + e.error);
+        el.speechSupportStatus.className = 'text-[11px] font-bold text-rose-600';
+        if (e.error === 'not-allowed' || e.error === 'service-not-allowed') state.recognitionFatal = true;
+      };
+      state.recognition.onend = () => {
+        if (state.isRecording && !state.recognitionFatal) {
+          setTimeout(() => { if (state.isRecording) { try { state.recognition.start(); } catch (e) {} } }, 300);
+        }
+      };
+
+      state.isRecording = true;
+      state.startTime = Date.now();
+      renderPrompter();
+      el.liveTranscript.textContent = '카메라를 보며 화면의 글을 소리 내어 읽어 보세요!';
+      el.recordBtn.classList.remove('bg-emerald-600', 'hover:bg-emerald-700');
+      el.recordBtn.classList.add('bg-rose-600', 'hover:bg-rose-700');
+      el.recordBtnIcon.textContent = '⏹️';
+      el.recordBtnText.textContent = '다 읽었어요 (녹화 끝·채점)';
+      el.micPulseRing.classList.remove('hidden');
+
+      clearInterval(state.timerInterval);
+      state.timerInterval = setInterval(() => {
+        const sec = Math.floor((Date.now() - state.startTime) / 1000);
+        const mm = String(Math.floor(sec / 60)).padStart(2, '0');
+        const ss = String(sec % 60).padStart(2, '0');
+        el.timerDisplay.textContent = `${mm}:${ss}`;
+      }, 250);
+
+      try { state.recognition.start(); } catch (e) {}
+      monitorVolume();
+    }
+
+    // 녹화 중지 + 영상 Blob 생성 + 영상 소리 분석 & 채점
+    async function stopRecording(shouldEvaluate = true) {
+      state.isRecording = false;
+      clearInterval(state.timerInterval);
+      cancelAnimationFrame(state.volumeAnimFrame);
+
+      if (state.recognition) {
+        try { state.recognition.stop(); } catch (e) {}
+      }
+
+      // MediaRecorder 종료 대기
+      let recordedBlob = null;
+      if (state.mediaRecorder && state.mediaRecorder.state !== 'inactive') {
+        recordedBlob = await new Promise(resolve => {
+          state.mediaRecorder.onstop = () => {
+            const mime = state.mediaRecorder.mimeType || 'video/webm';
+            resolve(new Blob(state.recordedChunks, { type: mime }));
+          };
+          state.mediaRecorder.stop();
+        });
+      }
+
+      if (state.mediaStream) {
+        state.mediaStream.getTracks().forEach(t => t.stop());
+      }
+      if (state.audioContext) {
+        try { await state.audioContext.close(); } catch (e) {}
+      }
+
+      el.recordBtn.classList.remove('bg-rose-600', 'hover:bg-rose-700');
+      el.recordBtn.classList.add('bg-emerald-600', 'hover:bg-emerald-700');
+      el.recordBtnIcon.textContent = '🎥';
+      el.recordBtnText.textContent = '카메라·마이크로 읽기 시작';
+      el.micPulseRing.classList.add('hidden');
+      el.recBadge.classList.add('hidden');
+      el.cameraPreview.classList.add('hidden');
+      el.volumeBar.style.width = '0%';
+      el.volumeLabel.textContent = '대기';
+
+      if (!shouldEvaluate) return;
+
+      const durationSec = (Date.now() - state.startTime) / 1000;
+      const combined = (state.finalTranscript + ' ' + state.interimTranscript).trim();
+
+      let videoUrl = null;
+      let videoAnalysis = null;
+
+      if (recordedBlob && recordedBlob.size > 0) {
+        videoUrl = URL.createObjectURL(recordedBlob);
+        if (recordedBlob.type.startsWith('video')) {
+          el.recordedVideoPlayer.src = videoUrl;
+          el.recordedVideoPlayer.classList.remove('hidden');
+          el.videoPlaceholder.classList.add('hidden');
+          el.videoBoxTitle.textContent = '방금 찍은 내 읽기 영상';
+          const student = (el.studentNameInput.value.trim() || '학생').replace(/\s+/g, '_');
+          el.downloadVideoBtn.href = videoUrl;
+          el.downloadVideoBtn.download = `${student}_나무_읽기영상.webm`;
+          el.downloadVideoBtn.classList.remove('hidden');
+        }
+        el.waveformSummary.textContent = '영상 소리 분석 중...';
+        videoAnalysis = await analyzeRecordedAudioBlob(recordedBlob);
+      }
+
+      if (!combined) {
+        if (videoAnalysis && videoAnalysis.avgVolume >= 5 && videoAnalysis.duration >= 3) {
+          showToast('음성 인식은 안 됐지만, 녹음된 소리로 점수를 냈어요.');
+          evaluateReading('', durationSec, false, videoAnalysis, videoUrl, true);
+        } else {
+          showToast('녹음된 목소리가 거의 없어요. 마이크 가까이에서 다시 읽어 볼까요?');
+        }
+        return;
+      }
+
+      evaluateReading(combined, durationSec, false, videoAnalysis, videoUrl);
+    }
+
+    function playModelReading() {
+      if (!('speechSynthesis' in window)) {
+        showToast('이 브라우저에서는 음성 듣기(TTS)를 지원하지 않아요.');
+        return;
+      }
+      if (window.speechSynthesis.speaking) {
+        window.speechSynthesis.cancel();
+        el.ttsPreviewBtn.textContent = '🔊 모범 읽기';
+        return;
+      }
+
+      const textToRead = getScopeParagraphs()
+        .map(p => (p.role ? p.role + '. ' : '') + p.raw.replace(/\/\//g, '. ').replace(/\//g, ', '))
+        .join(' ');
+      const utter = new SpeechSynthesisUtterance(textToRead);
+      utter.lang = 'ko-KR';
+      utter.rate = 0.9;
+      utter.onend = () => {
+        el.ttsPreviewBtn.textContent = '🔊 모범 읽기';
+      };
+      el.ttsPreviewBtn.textContent = '🔇 멈추기';
+      window.speechSynthesis.speak(utter);
+    }
+
+    function runDemoEvaluation() {
+      if (state.isRecording) stopRecording(false);
+      const paragraphs = getActiveParagraphs();
+      const words = paragraphs.flatMap(p =>
+        p.raw.replace(/\/\/|\//g, '').trim().split(/\s+/)
+      );
+      const simulated = words.filter((_, idx) => idx % 11 !== 4).join(' ');
+      el.liveTranscript.textContent = `[체험 모드] ${simulated}`;
+      const simDuration = Math.max(5, Math.round(words.join('').length / 3.8));
+      // 체험용 가상 파형 그리기
+      const fakeRms = Array.from({ length: 80 }, (_, i) => (i % 9 === 0 ? 0.005 : 0.04 + Math.random() * 0.08));
+      drawWaveform(fakeRms, 0.015);
+      evaluateReading(simulated, simDuration, true, null, null);
+      showToast('체험용 읽기 결과를 채점했어요!');
+    }
+
+    function renderHistoryModal() {
+      if (!state.history.length) {
+        el.historyTableContainer.innerHTML = `
+          <div class="text-center py-10 text-sm text-slate-500">
+            아직 저장된 읽기 기록이 없어요.
+          </div>`;
+        return;
+      }
+      el.historyTableContainer.innerHTML = state.history.map(item => {
+        const videoUrl = item.id ? state.sessionVideos[item.id] : null;
+        const videoBtns = videoUrl
+          ? `<div class="flex items-center gap-1.5 mt-1.5">
+              <button type="button" data-play-vid="${item.id}" class="play-hist-vid px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-extrabold">
+                ▶️ 영상 보기
+              </button>
+              <a href="${videoUrl}" download="${item.student}_읽기영상.webm" class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[11px] font-extrabold">
+                📥 저장
+              </a>
+            </div>`
+          : '';
+
+        return `
+        <div class="p-3.5 rounded-2xl border border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex-1 min-w-[200px]">
+            <div class="flex items-center gap-2">
+              <span class="font-extrabold text-slate-900 text-sm">${item.student}</span>
+              <span class="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[11px] font-bold">${item.scope}</span>
+              <span class="text-[11px] text-slate-400">${item.date}</span>
+            </div>
+            <p class="text-xs text-slate-600 mt-1">${item.tip}</p>
+            ${videoBtns}
+          </div>
+          <div class="text-right">
+            <div class="text-lg font-extrabold text-emerald-700">${item.totalScore}점</div>
+            <div class="text-[11px] text-slate-500">정확 ${item.accuracyScore} · 끊기 ${item.pauseScore}</div>
+          </div>
+        </div>`;
+      }).join('');
+
+      el.historyTableContainer.querySelectorAll('.play-hist-vid').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const vidUrl = state.sessionVideos[btn.dataset.playVid];
+          if (!vidUrl) return;
+          el.recordedVideoPlayer.src = vidUrl;
+          el.recordedVideoPlayer.classList.remove('hidden');
+          el.cameraPreview.classList.add('hidden');
+          el.videoPlaceholder.classList.add('hidden');
+          el.videoBoxTitle.textContent = '선택한 연습 영상 다시 보기';
+          el.historyModal.classList.add('hidden');
+          el.recordedVideoPlayer.play();
+        });
+      });
+    }
+
+    function exportHistoryCsv() {
+      if (!state.history.length) {
+        showToast('내보낼 기록이 없어요.');
+        return;
+      }
+      const header = ['날짜', '학생이름', '연습범위', '총점', '정확도', '빠르기', '끊어읽기', '놓친어절수', '피드백'];
+      const rows = state.history.map(r => [
+        r.date, r.student, r.scope, r.totalScore, r.accuracyScore, r.speedScore, r.pauseScore, r.missedCount, `"${(r.tip || '').replace(/"/g, '""')}"`
+      ].join(','));
+      const csvContent = '\uFEFF' + [header.join(','), ...rows].join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `3학년_읽기연습_기록.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    el.recordBtn.addEventListener('click', () => {
+      if (state.isRecording) stopRecording(true);
+      else startRecording();
+    });
+
+    el.demoBtn.addEventListener('click', runDemoEvaluation);
+    el.ttsPreviewBtn.addEventListener('click', playModelReading);
+
+    el.toggleWedges.addEventListener('change', (e) => {
+      state.showWedges = e.target.checked;
+      renderPrompter();
+    });
+
+    el.fontSmallerBtn.addEventListener('click', () => {
+      state.fontSizeRem = Math.max(1.0, +(state.fontSizeRem - 0.15).toFixed(2));
+      el.prompterBody.style.fontSize = `${state.fontSizeRem}rem`;
+    });
+
+    el.fontLargerBtn.addEventListener('click', () => {
+      state.fontSizeRem = Math.min(2.2, +(state.fontSizeRem + 0.15).toFixed(2));
+      el.prompterBody.style.fontSize = `${state.fontSizeRem}rem`;
+    });
+
+    el.toggleHistoryBtn.addEventListener('click', () => {
+      renderHistoryModal();
+      el.historyModal.classList.remove('hidden');
+    });
+    el.closeHistoryBtn.addEventListener('click', () => el.historyModal.classList.add('hidden'));
+    el.clearHistoryBtn.addEventListener('click', () => {
+      state.history = [];
+      try { localStorage.removeItem('reading_practice_history_v1_roleplay'); } catch (e) {}
+      el.historyCountBadge.textContent = '0';
+      renderHistoryModal();
+      showToast('모든 기록을 지웠어요.');
+    });
+    el.exportCsvBtn.addEventListener('click', exportHistoryCsv);
+
+    el.openEditTextBtn.addEventListener('click', () => {
+      el.customTitleInput.value = state.textData.title;
+      el.customBodyInput.value = state.textData.paragraphs.map(p => (p.role ? p.role + ': ' : '') + (p.dir ? '(' + p.dir + ') ' : '') + p.raw).join('\n\n');
+      el.editTextModal.classList.remove('hidden');
+    });
+    el.closeEditModalBtn.addEventListener('click', () => el.editTextModal.classList.add('hidden'));
+    el.resetDefaultTextBtn.addEventListener('click', () => {
+      state.textData = JSON.parse(JSON.stringify(DEFAULT_TEXT));
+      state.selectedScope = 'all';
+      state.selectedRole = '';
+      renderRoleSelect();
+      renderTabs();
+      renderPrompter();
+      el.editTextModal.classList.add('hidden');
+      showToast('처음 글로 되돌렸어요.');
+    });
+    el.saveCustomTextBtn.addEventListener('click', () => {
+      const title = el.customTitleInput.value.trim() || '우리 반 읽기 글';
+      const rawBlocks = el.customBodyInput.value.split(/\n\s*\n/).map(s => s.trim()).filter(Boolean);
+      if (!rawBlocks.length) {
+        showToast('본문을 한 줄 이상 입력해 주세요.');
+        return;
+      }
+      state.textData = {
+        title,
+        author: '선생님 입력 글',
+        paragraphs: buildParagraphs(rawBlocks)
+      };
+      state.selectedScope = 'all';
+      state.selectedRole = '';
+      renderRoleSelect();
+      renderTabs();
+      renderPrompter();
+      el.editTextModal.classList.add('hidden');
+      showToast('새로운 글로 바뀌었어요!');
+    });
+
+    el.roleSelect.addEventListener('change', (e) => {
+      if (state.isRecording) {
+        showToast('녹화를 먼저 멈춘 뒤 역할을 바꿔 주세요.');
+        e.target.value = state.selectedRole;
+        return;
+      }
+      state.selectedRole = e.target.value;
+      renderPrompter();
+    });
+    document.getElementById('loadRoleplayBtn').addEventListener('click', () => {
+      state.textData = {
+        title: ROLEPLAY_TEXT.title,
+        author: ROLEPLAY_TEXT.author,
+        paragraphs: buildParagraphs(ROLEPLAY_TEXT.blocks)
+      };
+      state.selectedScope = 'all';
+      state.selectedRole = '';
+      renderRoleSelect();
+      renderTabs();
+      renderPrompter();
+      el.editTextModal.classList.add('hidden');
+      showToast('「신기한 구슬」 역할극을 불러왔어요. 내 역할을 골라 보세요!');
+    });
+
+    el.historyCountBadge.textContent = state.history.length;
+    // 처음 열 때부터 「신기한 구슬」 역할극이 보이도록 설정
+    state.textData = { title: ROLEPLAY_TEXT.title, author: ROLEPLAY_TEXT.author, paragraphs: buildParagraphs(ROLEPLAY_TEXT.blocks) };
+    renderRoleSelect();
+    renderTabs();
+    renderPrompter();
+  </script>
+</body>
+</html>
